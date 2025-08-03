@@ -156,7 +156,13 @@ const regions: IRegion[] = [
     }
 ];
 
-export function GameplayDisplay() {
+interface GameplayDisplayProps {
+    gameId: string;
+    onExitGame: () => void;
+    onGoToMenu: () => void;
+}
+
+export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisplayProps) {
     const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
 
     const handleRegionClick = (regionId: string) => {
@@ -170,11 +176,19 @@ export function GameplayDisplay() {
             <div className="w-80 bg-gray-800 border-r border-gray-700 flex flex-col">
                 {/* 게임 세션 정보 */}
                 <div className="p-4 border-b border-gray-700">
-                    <h2 className="text-lg font-bold mb-3">게임 세션</h2>
+                    <div className="flex justify-between items-center mb-3">
+                        <h2 className="text-lg font-bold">게임 세션</h2>
+                        <button 
+                            onClick={onExitGame}
+                            className="text-red-400 hover:text-red-300 text-sm"
+                        >
+                            게임 나가기
+                        </button>
+                    </div>
                     <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
                             <span>게임 코드:</span>
-                            <span className="font-mono">ABC123</span>
+                            <span className="font-mono">{gameId}</span>
                         </div>
                         <div className="flex justify-between">
                             <span>턴:</span>

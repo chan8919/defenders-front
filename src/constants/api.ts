@@ -5,6 +5,11 @@ export const API_CONFIG = {
   
   // API 엔드포인트 경로
   ENDPOINTS: {
+    // 게임 세션 관련
+    CREATE_GAME_SESSION: '/api/game/sessions',
+    GET_GAME_SESSIONS: '/api/game/sessions',
+    GET_GAME_SESSION: '/api/game/sessions/{sessionId}',
+    
     // 게임 관련
     GAME_STATUS: '/api/game/{gameId}/status',
     GAME_REGIONS: '/api/game/{gameId}/regions',

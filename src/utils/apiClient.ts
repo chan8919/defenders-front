@@ -1,4 +1,5 @@
-import { API_CONFIG, createApiUrl, ApiResponse, MovableRegion, MoveCostInfo } from '../constants/api';
+import { API_CONFIG, createApiUrl } from '../constants/api';
+import type { ApiResponse, MovableRegion, MoveCostInfo } from '../constants/api';
 import { io, Socket } from 'socket.io-client';
 
 // API 클라이언트 클래스
@@ -131,6 +132,58 @@ export class ApiClient {
   // 게임 이벤트 조회
   async getGameEvents(gameId: string): Promise<ApiResponse<any>> {
     const url = createApiUrl(API_CONFIG.ENDPOINTS.GAME_EVENTS, { gameId });
+    return this.get(url);
+  }
+
+  // 게임 세션 생성
+  async createGameSession(sessionData: {
+    gameName: string;
+    maxPlayers: number;
+    isPrivate: boolean;
+    hostPlayer: {
+      playerName: string;
+    };
+  }): Promise<ApiResponse<{
+    sessionId: string;
+    hostPlayer: {
+      playerId: string;
+      playerName: string;
+    };
+  }>> {
+    const url = createApiUrl(API_CONFIG.ENDPOINTS.CREATE_GAME_SESSION, {});
+    return this.post(url, sessionData);
+  }
+
+  // 게임 세션 목록 조회
+  async getGameSessions(): Promise<ApiResponse<{
+    sessions: Array<{
+      sessionId: string;
+      gameName: string;
+      maxPlayers: number;
+      currentPlayers: number;
+      status: string;
+      isPrivate: boolean;
+    }>;
+  }>> {
+    const url = createApiUrl(API_CONFIG.ENDPOINTS.GET_GAME_SESSIONS, {});
+    return this.get(url);
+  }
+
+  // 특정 게임 세션 조회
+  async getGameSession(sessionId: string): Promise<ApiResponse<{
+    sessionId: string;
+    gameName: string;
+    maxPlayers: number;
+    currentPlayers: number;
+    players: Array<{
+      playerId: string;
+      playerName: string;
+      isHost: boolean;
+    }>;
+    status: string;
+    isPrivate: boolean;
+  }>> {
+    const url = createApiUrl(API_CONFIG.ENDPOINTS.GET_GAME_SESSION, { sessionId });
     return this.get(url);
   }
 }

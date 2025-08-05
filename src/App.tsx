@@ -1,13 +1,14 @@
 import { Footer } from './components/layout/Footer'
-import { Body } from './components/layout/Body'
 import { Header } from './components/layout/Header'
+import { GameLobby } from './components/GameLobby'
 
 function App() {
-
   return (
     <>
       <Header />
-      <Body />
+      <div className="min-h-screen bg-gray-50">
+        <GameLobby />
+      </div>
       <Footer />
     </>
   )

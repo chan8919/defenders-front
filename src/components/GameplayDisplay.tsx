@@ -22,6 +22,60 @@ interface IEnemy {
     color: string; // 표시용 색상
 }
 
+// 망루 타입 정의
+interface IWatchtower {
+    regionId: string;
+    isActive: boolean;
+}
+
+// 지역 카드 타입 정의
+interface IRegionCard {
+    id: string;
+    regionId: string;
+    regionName: string;
+    color: string;
+}
+
+// 행동 타입 정의
+interface IAction {
+    id: string;
+    name: string;
+    description: string;
+    actionPoints: number;
+    isAvailable: boolean;
+    type: 'move' | 'build' | 'eradicate' | 'combat' | 'share' | 'pass' | 'transfer' | 'watchtower_move';
+}
+
+// 정보 전달 타입 정의
+interface ITransferAction {
+    id: string;
+    name: string;
+    description: string;
+    actionPoints: number;
+    isAvailable: boolean;
+    type: 'transfer';
+    targetPlayer: IPlayer;
+    cardType: 'rebel' | 'invader' | 'outlaw';
+}
+
+// 플레이어 상태 타입
+interface IPlayer {
+    id: string;
+    name: string;
+    currentRegion: string;
+    actionPoints: number;
+    maxActionPoints: number;
+    isCurrentTurn: boolean;
+    // 펜데믹 스타일 정보 카드 (적 종류별 정보 수집)
+    informationCards: {
+        rebel: number;
+        invader: number;
+        outlaw: number;
+    };
+    // 지역 카드 (망루 건설용)
+    regionCards: IRegionCard[];
+}
+
 // 적군 데이터 (전투력 제거)
 const enemyTypes: IEnemy[] = [
     {
@@ -51,44 +105,6 @@ const enemyTypes: IEnemy[] = [
 interface IRegionEnemies {
     regionId: string;
     enemies: { type: string; count: number }[]; // 적 종류별 수량
-}
-
-// 행동 타입 정의
-interface IAction {
-    id: string;
-    name: string;
-    description: string;
-    actionPoints: number;
-    isAvailable: boolean;
-    type: 'move' | 'build' | 'eradicate' | 'combat' | 'share' | 'pass' | 'transfer';
-}
-
-// 정보 전달 타입 정의
-interface ITransferAction {
-    id: string;
-    name: string;
-    description: string;
-    actionPoints: number;
-    isAvailable: boolean;
-    type: 'transfer';
-    targetPlayer: IPlayer;
-    cardType: 'rebel' | 'invader' | 'outlaw';
-}
-
-// 플레이어 상태 타입
-interface IPlayer {
-    id: string;
-    name: string;
-    currentRegion: string;
-    actionPoints: number;
-    maxActionPoints: number;
-    isCurrentTurn: boolean;
-    // 펜데믹 스타일 정보 카드 (적 종류별 정보 수집)
-    informationCards: {
-        rebel: number;
-        invader: number;
-        outlaw: number;
-    };
 }
 
 // 지역 데이터 - 자연스러운 연결 (요충지 최소화)
@@ -266,6 +282,10 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
     const [hoveredRegion, setHoveredRegion] = useState<string | null>(null);
     const [showActionMenu, setShowActionMenu] = useState<boolean>(false);
     const [showTransferMenu, setShowTransferMenu] = useState<boolean>(false);
+    const [showWatchtowerMenu, setShowWatchtowerMenu] = useState<boolean>(false);
+    
+    // 망루 상태 관리
+    const [watchtowers, setWatchtowers] = useState<IWatchtower[]>([]);
     
     // 지역별 적군 배치 (예시 데이터 - 수량 기반)
     const [regionEnemies] = useState<IRegionEnemies[]>([
@@ -304,7 +324,11 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
             actionPoints: 5,
             maxActionPoints: 5,
             isCurrentTurn: true,
-            informationCards: { rebel: 2, invader: 1, outlaw: 0 }
+            informationCards: { rebel: 2, invader: 1, outlaw: 0 },
+            regionCards: [
+                { id: 'card_1', regionId: '1', regionName: '브라이우드', color: '#4ade80' },
+                { id: 'card_7', regionId: '7', regionName: '카르모라', color: '#4ade80' }
+            ]
         },
         {
             id: 'player2',
@@ -313,7 +337,11 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
             actionPoints: 5,
             maxActionPoints: 5,
             isCurrentTurn: false,
-            informationCards: { rebel: 1, invader: 2, outlaw: 1 }
+            informationCards: { rebel: 1, invader: 2, outlaw: 1 },
+            regionCards: [
+                { id: 'card_3', regionId: '3', regionName: '에덴브룩', color: '#4ade80' },
+                { id: 'card_12', regionId: '12', regionName: '크레이번', color: '#4ade80' }
+            ]
         },
         {
             id: 'player3',
@@ -322,7 +350,11 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
             actionPoints: 5,
             maxActionPoints: 5,
             isCurrentTurn: false,
-            informationCards: { rebel: 0, invader: 1, outlaw: 3 }
+            informationCards: { rebel: 0, invader: 1, outlaw: 3 },
+            regionCards: [
+                { id: 'card_14', regionId: '14', regionName: '벨로윈', color: '#4ade80' },
+                { id: 'card_15', regionId: '15', regionName: '그리모어', color: '#4ade80' }
+            ]
         }
     ]);
 
@@ -338,6 +370,16 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
     // 특정 지역에 있는 플레이어들 가져오기
     const getPlayersInRegion = (regionId: string): IPlayer[] => {
         return players.filter(player => player.currentRegion === regionId);
+    };
+
+    // 특정 지역에 망루가 있는지 확인
+    const hasWatchtower = (regionId: string): boolean => {
+        return watchtowers.some(wt => wt.regionId === regionId && wt.isActive);
+    };
+
+    // 망루 간 이동 가능한 지역들 가져오기
+    const getWatchtowerMoveTargets = (): IWatchtower[] => {
+        return watchtowers.filter(wt => wt.isActive && wt.regionId !== currentPlayer?.currentRegion);
     };
 
     // 정보 전달 가능한 행동들 계산
@@ -393,16 +435,36 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
             });
         }
 
-        // 망루 건설 행동 (현재 위치에서만 가능)
+        // 망루 건설 행동 (현재 위치에서만 가능, 지역 카드 보유 시)
         if (isCurrentRegion) {
-            actions.push({
-                id: 'build',
-                name: '망루 건설',
-                description: '방어용 망루를 건설합니다 (지역 카드 필요)',
-                actionPoints: 1,
-                isAvailable: currentPlayer.actionPoints >= 1,
-                type: 'build'
-            });
+            const hasRegionCard = currentPlayer.regionCards.some(card => card.regionId === regionId);
+            const hasWatchtowerAlready = hasWatchtower(regionId);
+            
+            if (hasRegionCard && !hasWatchtowerAlready) {
+                actions.push({
+                    id: 'build',
+                    name: '망루 건설',
+                    description: '방어용 망루를 건설합니다 (지역 카드 소모)',
+                    actionPoints: 1,
+                    isAvailable: currentPlayer.actionPoints >= 1,
+                    type: 'build'
+                });
+            }
+        }
+
+        // 망루 간 이동 (현재 위치에 망루가 있는 경우)
+        if (isCurrentRegion && hasWatchtower(regionId)) {
+            const otherWatchtowers = getWatchtowerMoveTargets();
+            if (otherWatchtowers.length > 0) {
+                actions.push({
+                    id: 'watchtower_move',
+                    name: '망루 간 이동',
+                    description: '다른 망루로 이동합니다',
+                    actionPoints: 1,
+                    isAvailable: currentPlayer.actionPoints >= 1,
+                    type: 'watchtower_move'
+                });
+            }
         }
 
         // 전투 행동 (현재 위치에서만 가능, 적이 있는 경우)
@@ -553,11 +615,64 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
         if (action.type === 'transfer') {
             setShowActionMenu(false);
             setShowTransferMenu(true);
+        } else if (action.type === 'watchtower_move') {
+            setShowActionMenu(false);
+            setShowWatchtowerMenu(true);
+        } else if (action.type === 'build') {
+            handleBuildWatchtower();
         } else {
             // 여기에 실제 행동 처리 로직을 추가할 수 있습니다
-            // 예: 이동, 망루 건설, 전투, 완전 소탕, 정보 보고, 패스 처리
+            // 예: 이동, 전투, 완전 소탕, 정보 보고, 패스 처리
             setShowActionMenu(false);
         }
+    };
+
+    const handleBuildWatchtower = () => {
+        if (!selectedRegion || !currentPlayer) return;
+
+        const regionCard = currentPlayer.regionCards.find(card => card.regionId === selectedRegion);
+        if (!regionCard) return;
+
+        // 망루 설치
+        setWatchtowers(prev => [...prev, { regionId: selectedRegion, isActive: true }]);
+
+        // 지역 카드 제거
+        setPlayers(prevPlayers => 
+            prevPlayers.map(player => {
+                if (player.id === currentPlayer.id) {
+                    return {
+                        ...player,
+                        regionCards: player.regionCards.filter(card => card.id !== regionCard.id),
+                        actionPoints: player.actionPoints - 1
+                    };
+                }
+                return player;
+            })
+        );
+
+        setShowActionMenu(false);
+        setSelectedRegion(null);
+    };
+
+    const handleWatchtowerMove = (targetWatchtower: IWatchtower) => {
+        if (!currentPlayer) return;
+
+        // 망루 간 이동
+        setPlayers(prevPlayers => 
+            prevPlayers.map(player => {
+                if (player.id === currentPlayer.id) {
+                    return {
+                        ...player,
+                        currentRegion: targetWatchtower.regionId,
+                        actionPoints: player.actionPoints - 1
+                    };
+                }
+                return player;
+            })
+        );
+
+        setShowWatchtowerMenu(false);
+        setSelectedRegion(null);
     };
 
     const handleTransferAction = (transferAction: ITransferAction) => {
@@ -601,6 +716,11 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
 
     const handleCloseTransferMenu = () => {
         setShowTransferMenu(false);
+        setSelectedRegion(null);
+    };
+
+    const handleCloseWatchtowerMenu = () => {
+        setShowWatchtowerMenu(false);
         setSelectedRegion(null);
     };
 
@@ -724,6 +844,16 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                                                 }).join(', ')}
                                             </div>
                                         </div>
+
+                                        {/* 망루 정보 */}
+                                        {hasWatchtower(displayRegion) && (
+                                            <div className="mt-2 p-2 bg-purple-900 bg-opacity-50 rounded">
+                                                <div className="text-xs text-purple-300 mb-1 font-bold">망루 설치됨</div>
+                                                <div className="text-xs text-purple-200">
+                                                    이 지역에서 망루 간 이동이 가능합니다
+                                                </div>
+                                            </div>
+                                        )}
                                     </>
                                 ) : null;
                             })()}
@@ -785,7 +915,7 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                                 const connectedRegion = regions.find(r => r.regionId === connectedId);
                                 if (!connectedRegion) return null;
                                 
-                                // 중복 연결선 방지 (한 번만 그리기)
+                                // 중복 연결선 방지 (한 번만 그려기)
                                 if (region.regionId < connectedId) {
                                     return (
                                         <line
@@ -821,6 +951,17 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                                     onMouseEnter={() => handleRegionMouseEnter(region.regionId)}
                                     onMouseLeave={handleRegionMouseLeave}
                                 />
+                                
+                                {/* 망루 표시 - 노드 위에 작은 삼각형 */}
+                                {hasWatchtower(region.regionId) && (
+                                    <polygon 
+                                        points={`${region.x - 6},${region.y - region.radius - 8} ${region.x + 6},${region.y - region.radius - 8} ${region.x},${region.y - region.radius - 2}`}
+                                        fill="#a855f7"
+                                        stroke="#7c3aed"
+                                        strokeWidth="1"
+                                        className="watchtower-indicator"
+                                    />
+                                )}
                                 
                                 {/* 지역 이름 - 노드 상단에 표시 */}
                                 <text 
@@ -1007,6 +1148,60 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                     </div>
                 )}
 
+                {/* 망루 간 이동 메뉴 - 중앙에 표시 */}
+                {showWatchtowerMenu && selectedRegion && currentPlayer?.isCurrentTurn && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
+                        <div className="bg-gray-800 border border-gray-600 rounded-lg p-6 max-w-md w-full mx-4">
+                            <div className="flex justify-between items-center mb-4">
+                                <h3 className="text-lg font-bold text-white">
+                                    망루 간 이동
+                                </h3>
+                                <button 
+                                    onClick={handleCloseWatchtowerMenu}
+                                    className="text-gray-400 hover:text-white text-xl"
+                                >
+                                    ×
+                                </button>
+                            </div>
+                            
+                            <div className="space-y-3">
+                                {getWatchtowerMoveTargets().map((watchtower) => (
+                                    <button
+                                        key={watchtower.regionId}
+                                        onClick={() => handleWatchtowerMove(watchtower)}
+                                        disabled={!watchtower.isActive}
+                                        className={`w-full p-3 rounded-lg text-left transition-colors ${
+                                            watchtower.isActive 
+                                                ? 'bg-purple-600 hover:bg-purple-700 text-white' 
+                                                : 'bg-gray-600 text-gray-400 cursor-not-allowed'
+                                        }`}
+                                    >
+                                        <div className="flex justify-between items-center">
+                                            <div>
+                                                <div className="font-bold">
+                                                    {regions.find(r => r.regionId === watchtower.regionId)?.regionName}로 이동
+                                                </div>
+                                                <div className="text-sm opacity-75">
+                                                    현재 위치: {regions.find(r => r.regionId === currentPlayer?.currentRegion)?.regionName}
+                                                </div>
+                                            </div>
+                                            <div className="text-yellow-400 font-bold">
+                                                1 AP
+                                            </div>
+                                        </div>
+                                    </button>
+                                ))}
+                                
+                                {getWatchtowerMoveTargets().length === 0 && (
+                                    <div className="text-center text-gray-400 py-4">
+                                        이동할 수 있는 망루가 없습니다.
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {/* 플레이어 행동 정보 - 하단 좌측 */}
                 {currentPlayer && (
                     <div className="absolute bottom-4 left-4 bg-black bg-opacity-70 rounded-lg p-4 text-white">
@@ -1026,6 +1221,10 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                             </div>
                             <div className="flex justify-between">
                                 <span>망루 건설 (1 AP):</span>
+                                <span className="text-green-400">가능</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span>망루 간 이동 (1 AP):</span>
                                 <span className="text-green-400">가능</span>
                             </div>
                             <div className="flex justify-between">
@@ -1071,6 +1270,48 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                         </div>
                     </div>
                 )}
+
+                {/* 지역 카드 패널 - 상단 우측 */}
+                {currentPlayer && (
+                    <div className="absolute top-4 right-4 bg-black bg-opacity-70 rounded-lg p-4 text-white">
+                        <h3 className="text-sm font-bold mb-3">지역 카드</h3>
+                        <div className="space-y-2 text-xs">
+                            {currentPlayer.regionCards.length > 0 ? (
+                                currentPlayer.regionCards.map((card) => (
+                                    <div key={card.id} className="flex items-center space-x-2">
+                                        <div 
+                                            className="w-3 h-3 rounded-full" 
+                                            style={{ backgroundColor: card.color }}
+                                        ></div>
+                                        <span>{card.regionName}</span>
+                                    </div>
+                                ))
+                            ) : (
+                                <div className="text-gray-400 text-xs">보유한 지역 카드가 없습니다</div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* 망루 정보 패널 - 상단 좌측 */}
+                <div className="absolute top-4 left-4 bg-black bg-opacity-70 rounded-lg p-4 text-white">
+                    <h3 className="text-sm font-bold mb-3">망루 현황</h3>
+                    <div className="space-y-2 text-xs">
+                        {watchtowers.length > 0 ? (
+                            watchtowers.map((watchtower) => {
+                                const region = regions.find(r => r.regionId === watchtower.regionId);
+                                return (
+                                    <div key={watchtower.regionId} className="flex items-center space-x-2">
+                                        <div className="w-3 h-3 rounded-full bg-purple-600"></div>
+                                        <span>{region?.regionName}</span>
+                                    </div>
+                                );
+                            })
+                        ) : (
+                            <div className="text-gray-400 text-xs">설치된 망루가 없습니다</div>
+                        )}
+                    </div>
+                </div>
 
                 {/* 플레이어 카드덱 - 필드 위에 겹쳐서 표시 */}
                 <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-1">

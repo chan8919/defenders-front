@@ -43,7 +43,7 @@ interface IAction {
     description: string;
     actionPoints: number;
     isAvailable: boolean;
-    type: 'move' | 'build' | 'eradicate' | 'combat' | 'share' | 'pass' | 'transfer' | 'watchtower_move';
+    type: 'move' | 'build' | 'eradicate' | 'combat' | 'share' | 'pass' | 'transfer' | 'watchtower_move' | 'end_turn';
 }
 
 // 정보 전달 타입 정의
@@ -283,6 +283,8 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
     const [showActionMenu, setShowActionMenu] = useState<boolean>(false);
     const [showTransferMenu, setShowTransferMenu] = useState<boolean>(false);
     const [showWatchtowerMenu, setShowWatchtowerMenu] = useState<boolean>(false);
+    const [showCardDrawMenu, setShowCardDrawMenu] = useState<boolean>(false);
+    const [drawnCards, setDrawnCards] = useState<IRegionCard[]>([]);
     
     // 망루 상태 관리
     const [watchtowers, setWatchtowers] = useState<IWatchtower[]>([]);
@@ -360,6 +362,24 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
 
     // 현재 플레이어 (턴 중인 플레이어)
     const currentPlayer = players.find(p => p.isCurrentTurn);
+
+    // 사용 가능한 지역 카드 풀 (뽑을 수 있는 카드들)
+    const availableRegionCards: IRegionCard[] = [
+        { id: 'card_2', regionId: '2', regionName: '스톤헤이븐', color: '#4ade80' },
+        { id: 'card_4', regionId: '4', regionName: '그레인할로우', color: '#4ade80' },
+        { id: 'card_5', regionId: '5', regionName: '델름리스', color: '#4ade80' },
+        { id: 'card_6', regionId: '6', regionName: '하이로크', color: '#4ade80' },
+        { id: 'card_8', regionId: '8', regionName: '드라켄리치', color: '#4ade80' },
+        { id: 'card_9', regionId: '9', regionName: '윈드그라스', color: '#4ade80' },
+        { id: 'card_10', regionId: '10', regionName: '레드스파인', color: '#4ade80' },
+        { id: 'card_11', regionId: '11', regionName: '페인헐름', color: '#4ade80' },
+        { id: 'card_13', regionId: '13', regionName: '에버로스', color: '#4ade80' },
+        { id: 'card_16', regionId: '16', regionName: '블랙할로우', color: '#4ade80' },
+        { id: 'card_17', regionId: '17', regionName: '섀도우펠', color: '#4ade80' },
+        { id: 'card_18', regionId: '18', regionName: '모어그렌', color: '#4ade80' },
+        { id: 'card_19', regionId: '19', regionName: '다스크랜치', color: '#4ade80' },
+        { id: 'card_20', regionId: '20', regionName: '레일로렌', color: '#4ade80' }
+    ];
 
     // 특정 지역의 적군 정보 가져오기
     const getEnemiesInRegion = (regionId: string): { type: string; count: number }[] => {
@@ -526,6 +546,18 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
             }
         }
 
+        // 턴 종료 (행동 포인트가 0이거나 모든 행동을 완료했을 때)
+        if (currentPlayer.actionPoints === 0 || currentPlayer.actionPoints < 1) {
+            actions.push({
+                id: 'end_turn',
+                name: '턴 종료',
+                description: '턴을 종료하고 카드 2장을 뽑습니다',
+                actionPoints: 0,
+                isAvailable: true,
+                type: 'end_turn'
+            });
+        }
+
         // 패스 (항상 가능)
         actions.push({
             id: 'pass',
@@ -620,11 +652,57 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
             setShowWatchtowerMenu(true);
         } else if (action.type === 'build') {
             handleBuildWatchtower();
+        } else if (action.id === 'end_turn') {
+            handleEndTurn();
         } else {
             // 여기에 실제 행동 처리 로직을 추가할 수 있습니다
             // 예: 이동, 전투, 완전 소탕, 정보 보고, 패스 처리
             setShowActionMenu(false);
         }
+    };
+
+    const handleEndTurn = () => {
+        // 카드 2장 뽑기
+        const shuffledCards = [...availableRegionCards].sort(() => Math.random() - 0.5);
+        const newCards = shuffledCards.slice(0, 2);
+        setDrawnCards(newCards);
+        setShowCardDrawMenu(true);
+    };
+
+    const handleConfirmCardDraw = () => {
+        if (!currentPlayer) return;
+
+        // 뽑은 카드를 플레이어에게 추가
+        setPlayers(prevPlayers => 
+            prevPlayers.map(player => {
+                if (player.id === currentPlayer.id) {
+                    return {
+                        ...player,
+                        regionCards: [...player.regionCards, ...drawnCards],
+                        actionPoints: 5, // 새로운 턴 시작
+                        isCurrentTurn: false // 턴 종료
+                    };
+                }
+                return player;
+            })
+        );
+
+        // 다음 플레이어로 턴 넘기기
+        setPlayers(prevPlayers => {
+            const currentIndex = prevPlayers.findIndex(p => p.id === currentPlayer.id);
+            const nextIndex = (currentIndex + 1) % prevPlayers.length;
+            
+            return prevPlayers.map((player, index) => ({
+                ...player,
+                isCurrentTurn: index === nextIndex,
+                actionPoints: index === nextIndex ? 5 : player.actionPoints
+            }));
+        });
+
+        setShowCardDrawMenu(false);
+        setDrawnCards([]);
+        setShowActionMenu(false);
+        setSelectedRegion(null);
     };
 
     const handleBuildWatchtower = () => {
@@ -721,6 +799,13 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
 
     const handleCloseWatchtowerMenu = () => {
         setShowWatchtowerMenu(false);
+        setSelectedRegion(null);
+    };
+
+    const handleCloseCardDrawMenu = () => {
+        setShowCardDrawMenu(false);
+        setDrawnCards([]);
+        setShowActionMenu(false);
         setSelectedRegion(null);
     };
 
@@ -1028,21 +1113,61 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                             </g>
                         ))}
                         
-                        {/* 플레이어 위치 표시 - 노드와 같은 크기 */}
+                        {/* 플레이어 위치 표시 - 노드 하단에 별도 배치 */}
                         {players.map((player) => {
                             const region = regions.find(r => r.regionId === player.currentRegion);
                             if (!region) return null;
                             
+                            // 같은 지역에 있는 플레이어들을 수직으로 배치
+                            const playersInRegion = players.filter(p => p.currentRegion === player.currentRegion);
+                            const playerIndexInRegion = playersInRegion.findIndex(p => p.id === player.id);
+                            const totalPlayersInRegion = playersInRegion.length;
+                            
+                            // 플레이어 말 위치 계산 (노드 하단에 수직 배치)
+                            const baseY = region.y + region.radius + 15; // 노드 하단에서 15px 아래
+                            const spacing = 12; // 플레이어 말 간격
+                            const startY = baseY - (totalPlayersInRegion - 1) * spacing / 2;
+                            const playerY = startY + playerIndexInRegion * spacing;
+                            
                             return (
-                                <circle 
-                                    key={player.id}
-                                    cx={region.x} 
-                                    cy={region.y} 
-                                    r="8" 
-                                    fill={player.isCurrentTurn ? '#ef4444' : '#10b981'} 
-                                    stroke="white" 
-                                    strokeWidth="2" 
-                                />
+                                <g key={player.id}>
+                                    {/* 플레이어 말 (원형) */}
+                                    <circle 
+                                        cx={region.x} 
+                                        cy={playerY} 
+                                        r="6" 
+                                        fill={player.isCurrentTurn ? '#ef4444' : '#10b981'} 
+                                        stroke="white" 
+                                        strokeWidth="2" 
+                                    />
+                                    
+                                    {/* 플레이어 번호 표시 */}
+                                    <text 
+                                        x={region.x} 
+                                        y={playerY + 2} 
+                                        textAnchor="middle" 
+                                        fill="white" 
+                                        fontSize="6"
+                                        fontWeight="bold"
+                                        className="pointer-events-none"
+                                    >
+                                        {playerIndexInRegion + 1}
+                                    </text>
+                                    
+                                    {/* 현재 턴 표시 (작은 별 모양) */}
+                                    {player.isCurrentTurn && (
+                                        <text 
+                                            x={region.x + 8} 
+                                            y={playerY - 4} 
+                                            textAnchor="middle" 
+                                            fill="#fbbf24" 
+                                            fontSize="8"
+                                            className="pointer-events-none"
+                                        >
+                                            ★
+                                        </text>
+                                    )}
+                                </g>
                             );
                         })}
                     </svg>
@@ -1202,6 +1327,45 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                     </div>
                 )}
 
+                {/* 카드 뽑기 메뉴 - 중앙에 표시 */}
+                {showCardDrawMenu && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
+                        <div className="bg-gray-800 border border-gray-600 rounded-lg p-6 max-w-md w-full mx-4">
+                            <div className="flex justify-between items-center mb-4">
+                                <h3 className="text-lg font-bold text-white">
+                                    카드 뽑기
+                                </h3>
+                                <button 
+                                    onClick={handleCloseCardDrawMenu}
+                                    className="text-gray-400 hover:text-white text-xl"
+                                >
+                                    ×
+                                </button>
+                            </div>
+                            
+                            <div className="space-y-3">
+                                <div className="text-center text-white font-bold text-xl">
+                                    카드 2장을 뽑았습니다!
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                                                         {drawnCards.map((card) => (
+                                         <div key={card.id} className="bg-blue-600 border border-blue-400 rounded-lg p-3 text-center text-white">
+                                             <div className="font-bold">{card.regionName}</div>
+                                             <div className="text-sm">지역 카드</div>
+                                         </div>
+                                     ))}
+                                </div>
+                                <button
+                                    onClick={handleConfirmCardDraw}
+                                    className="w-full p-3 rounded-lg bg-green-600 hover:bg-green-700 text-white text-lg font-bold"
+                                >
+                                    턴 종료 및 카드 확인
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {/* 플레이어 행동 정보 - 하단 좌측 */}
                 {currentPlayer && (
                     <div className="absolute bottom-4 left-4 bg-black bg-opacity-70 rounded-lg p-4 text-white">
@@ -1241,6 +1405,10 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                             </div>
                             <div className="flex justify-between">
                                 <span>정보 전달 (1 AP):</span>
+                                <span className="text-green-400">가능</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span>턴 종료 (0 AP):</span>
                                 <span className="text-green-400">가능</span>
                             </div>
                         </div>

@@ -60,7 +60,19 @@ interface IAction {
     description: string;
     actionPoints: number;
     isAvailable: boolean;
-    type: 'move' | 'build' | 'eradicate' | 'combat' | 'share' | 'pass';
+    type: 'move' | 'build' | 'eradicate' | 'combat' | 'share' | 'pass' | 'transfer';
+}
+
+// 정보 전달 타입 정의
+interface ITransferAction {
+    id: string;
+    name: string;
+    description: string;
+    actionPoints: number;
+    isAvailable: boolean;
+    type: 'transfer';
+    targetPlayer: IPlayer;
+    cardType: 'rebel' | 'invader' | 'outlaw';
 }
 
 // 플레이어 상태 타입
@@ -253,6 +265,7 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
     const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
     const [hoveredRegion, setHoveredRegion] = useState<string | null>(null);
     const [showActionMenu, setShowActionMenu] = useState<boolean>(false);
+    const [showTransferMenu, setShowTransferMenu] = useState<boolean>(false);
     
     // 지역별 적군 배치 (예시 데이터 - 수량 기반)
     const [regionEnemies] = useState<IRegionEnemies[]>([
@@ -283,7 +296,7 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
     ]);
     
     // 플레이어 상태 (예시 데이터)
-    const [players] = useState<IPlayer[]>([
+    const [players, setPlayers] = useState<IPlayer[]>([
         {
             id: 'player1',
             name: '플레이어1',
@@ -325,6 +338,38 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
     // 특정 지역에 있는 플레이어들 가져오기
     const getPlayersInRegion = (regionId: string): IPlayer[] => {
         return players.filter(player => player.currentRegion === regionId);
+    };
+
+    // 정보 전달 가능한 행동들 계산
+    const getTransferActions = (regionId: string): ITransferAction[] => {
+        if (!currentPlayer?.isCurrentTurn) return [];
+
+        const transferActions: ITransferAction[] = [];
+        const playersInRegion = getPlayersInRegion(regionId);
+        const otherPlayersInRegion = playersInRegion.filter(p => p.id !== currentPlayer.id);
+
+        if (otherPlayersInRegion.length === 0) return transferActions;
+
+        // 각 다른 플레이어에게 전달 가능한 카드들
+        otherPlayersInRegion.forEach(targetPlayer => {
+            // 보유한 카드가 있는 경우에만 전달 가능
+            Object.entries(currentPlayer.informationCards).forEach(([cardType, count]) => {
+                if (count > 0) {
+                    transferActions.push({
+                        id: `transfer_${targetPlayer.id}_${cardType}`,
+                        name: `${targetPlayer.name}에게 ${enemyTypes.find(e => e.id === cardType)?.name} 정보 전달`,
+                        description: `${enemyTypes.find(e => e.id === cardType)?.name} 정보 카드를 전달합니다`,
+                        actionPoints: 1,
+                        isAvailable: currentPlayer.actionPoints >= 1,
+                        type: 'transfer',
+                        targetPlayer,
+                        cardType: cardType as 'rebel' | 'invader' | 'outlaw'
+                    });
+                }
+            });
+        });
+
+        return transferActions;
     };
 
     // 사용 가능한 행동들 계산
@@ -399,6 +444,22 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                     actionPoints: 1,
                     isAvailable: currentPlayer.actionPoints >= 1,
                     type: 'share'
+                });
+            }
+        }
+
+        // 정보 전달 (같은 지역에 다른 플레이어가 있고, 보유한 카드가 있는 경우)
+        if (isCurrentRegion) {
+            const hasCards = Object.values(currentPlayer.informationCards).some(count => count > 0);
+            const otherPlayersInRegion = players.filter(p => p.currentRegion === regionId && p.id !== currentPlayer.id);
+            if (hasCards && otherPlayersInRegion.length > 0) {
+                actions.push({
+                    id: 'transfer',
+                    name: '정보 전달',
+                    description: '다른 플레이어에게 정보 카드를 전달합니다',
+                    actionPoints: 1,
+                    isAvailable: currentPlayer.actionPoints >= 1,
+                    type: 'transfer'
                 });
             }
         }
@@ -489,14 +550,57 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
     const handleActionClick = (action: IAction) => {
         console.log('선택된 행동:', action.name, '지역:', selectedRegion);
         
-        // 여기에 실제 행동 처리 로직을 추가할 수 있습니다
-        // 예: 이동, 망루 건설, 전투, 완전 소탕, 정보 보고, 패스 처리
+        if (action.type === 'transfer') {
+            setShowActionMenu(false);
+            setShowTransferMenu(true);
+        } else {
+            // 여기에 실제 행동 처리 로직을 추가할 수 있습니다
+            // 예: 이동, 망루 건설, 전투, 완전 소탕, 정보 보고, 패스 처리
+            setShowActionMenu(false);
+        }
+    };
+
+    const handleTransferAction = (transferAction: ITransferAction) => {
+        console.log('정보 전달:', transferAction.name);
         
-        setShowActionMenu(false);
+        // 실제 정보 전달 처리
+        setPlayers(prevPlayers => 
+            prevPlayers.map(player => {
+                if (player.id === currentPlayer?.id) {
+                    // 현재 플레이어에서 카드 제거
+                    return {
+                        ...player,
+                        informationCards: {
+                            ...player.informationCards,
+                            [transferAction.cardType]: player.informationCards[transferAction.cardType] - 1
+                        },
+                        actionPoints: player.actionPoints - 1
+                    };
+                } else if (player.id === transferAction.targetPlayer.id) {
+                    // 대상 플레이어에게 카드 추가
+                    return {
+                        ...player,
+                        informationCards: {
+                            ...player.informationCards,
+                            [transferAction.cardType]: player.informationCards[transferAction.cardType] + 1
+                        }
+                    };
+                }
+                return player;
+            })
+        );
+        
+        setShowTransferMenu(false);
+        setSelectedRegion(null);
     };
 
     const handleCloseActionMenu = () => {
         setShowActionMenu(false);
+        setSelectedRegion(null);
+    };
+
+    const handleCloseTransferMenu = () => {
+        setShowTransferMenu(false);
         setSelectedRegion(null);
     };
 
@@ -853,6 +957,56 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                     </div>
                 )}
 
+                {/* 정보 전달 메뉴 - 중앙에 표시 */}
+                {showTransferMenu && selectedRegion && currentPlayer?.isCurrentTurn && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
+                        <div className="bg-gray-800 border border-gray-600 rounded-lg p-6 max-w-md w-full mx-4">
+                            <div className="flex justify-between items-center mb-4">
+                                <h3 className="text-lg font-bold text-white">
+                                    정보 카드 전달
+                                </h3>
+                                <button 
+                                    onClick={handleCloseTransferMenu}
+                                    className="text-gray-400 hover:text-white text-xl"
+                                >
+                                    ×
+                                </button>
+                            </div>
+                            
+                            <div className="space-y-3">
+                                {getTransferActions(selectedRegion).map((transferAction) => (
+                                    <button
+                                        key={transferAction.id}
+                                        onClick={() => handleTransferAction(transferAction)}
+                                        disabled={!transferAction.isAvailable}
+                                        className={`w-full p-3 rounded-lg text-left transition-colors ${
+                                            transferAction.isAvailable 
+                                                ? 'bg-green-600 hover:bg-green-700 text-white' 
+                                                : 'bg-gray-600 text-gray-400 cursor-not-allowed'
+                                        }`}
+                                    >
+                                        <div className="flex justify-between items-center">
+                                            <div>
+                                                <div className="font-bold">{transferAction.name}</div>
+                                                <div className="text-sm opacity-75">{transferAction.description}</div>
+                                            </div>
+                                            <div className="text-yellow-400 font-bold">
+                                                {transferAction.actionPoints}AP
+                                            </div>
+                                        </div>
+                                    </button>
+                                ))}
+                                
+                                {getTransferActions(selectedRegion).length === 0 && (
+                                    <div className="text-center text-gray-400 py-4">
+                                        전달할 수 있는 정보 카드가 없습니다.
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {/* 플레이어 행동 정보 - 하단 좌측 */}
                 {currentPlayer && (
                     <div className="absolute bottom-4 left-4 bg-black bg-opacity-70 rounded-lg p-4 text-white">
@@ -884,6 +1038,10 @@ export function GameplayDisplay({ gameId, onExitGame, onGoToMenu }: GameplayDisp
                             </div>
                             <div className="flex justify-between">
                                 <span>정보 보고 (1 AP):</span>
+                                <span className="text-green-400">가능</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span>정보 전달 (1 AP):</span>
                                 <span className="text-green-400">가능</span>
                             </div>
                         </div>
